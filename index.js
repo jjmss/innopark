@@ -1,10 +1,9 @@
 import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
-import supabase, { getUserByApiKey, request } from "./lib/supabase.js";
+import { getUserByApiKey, request, createUser, migrate } from "./lib/db.js";
 import manager from "./lib/manager.js";
 import Parking from "./lib/bot.js";
-import { encrypt } from "./lib/encryption.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -81,12 +80,7 @@ app.post("/api/generate", async (req, res) => {
 		if (!contract) {
 			throw new Error("The contract was not found or is not valid.");
 		}
-		const { data, error } = await supabase
-			.from("users")
-			.insert({ username, password: encrypt(password), contractId })
-			.select();
-
-		const user = data.shift();
+		const user = await createUser({ username, password, contractId });
 
 		return res.status(200).json({ data: user.id, success: true });
 	} catch (err) {
@@ -134,6 +128,13 @@ app.get("/api/change/:reg", useParking, async (req, res) => {
 		return res.status(403).json({ message: err.message, success: false });
 	}
 });
+
+try {
+	await migrate();
+} catch (err) {
+	console.error("Could not connect to / migrate database", err);
+	process.exit(1);
+}
 
 app.listen(port, () => {
 	console.log(`Running on http://localhost:${port}`);
